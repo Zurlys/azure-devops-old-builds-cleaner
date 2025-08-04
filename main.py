@@ -10,6 +10,7 @@ organization = os.getenv('AZURE_DEVOPS_ORG')
 project = os.getenv('AZURE_DEVOPS_PROJECT')
 definition_id = os.getenv('AZURE_DEVOPS_DEFINITION_ID')
 personal_access_token = os.getenv('AZURE_DEVOPS_PAT')
+cleanup_before_date = os.getenv('AZURE_DEVOPS_CLEANUP_BEFORE_DATE')
 
 if not personal_access_token:
     raise ValueError("AZURE_DEVOPS_PAT environment variable must be set")
@@ -19,11 +20,18 @@ if not project:
     raise ValueError("AZURE_DEVOPS_PROJECT environment variable must be set")
 if not definition_id:
     raise ValueError("AZURE_DEVOPS_DEFINITION_ID environment variable must be set")
+if not cleanup_before_date:
+    raise ValueError("AZURE_DEVOPS_CLEANUP_BEFORE_DATE environment variable must be set (format: YYYY-MM-DD)")
 
 try:
     definition_id = int(definition_id)
 except ValueError:
     raise ValueError("AZURE_DEVOPS_DEFINITION_ID must be a valid integer")
+
+try:
+    cleanup_date = datetime.strptime(cleanup_before_date, '%Y-%m-%d')
+except ValueError:
+    raise ValueError("AZURE_DEVOPS_CLEANUP_BEFORE_DATE must be in YYYY-MM-DD format")
 
 base_url = f'https://dev.azure.com/{organization}/{project}/_apis/build/builds'
 headers = {'Content-Type': 'application/json'}
@@ -180,13 +188,13 @@ def main():
                 if finish_time.endswith('Z'):
                     finish_time = finish_time[:-1] + '+00:00'
                 finish_date = datetime.fromisoformat(finish_time)
-                if finish_date.year < 2025:
+                if finish_date.date() < cleanup_date.date():
                     build_number = build.get('buildNumber', 'N/A')
                     legacy_builds.append((build_id, finish_date, build.get('keepForever', False), build_number))
             except ValueError as e:
                 print(f'Could not parse date for build {build_id}: {finish_time} - {e}')
     
-    print(f"Found {len(legacy_builds)} builds older than 2025")
+    print(f"Found {len(legacy_builds)} builds older than {cleanup_before_date}")
     
     if not legacy_builds:
         print("No legacy builds to process")
